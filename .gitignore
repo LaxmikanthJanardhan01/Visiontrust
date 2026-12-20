@@ -1,0 +1,42 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node.js
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# Generated and temporary files
+*.log
+.DS_Store
+Thumbs.db
+coverage/
+htmlcov/
+
+# Reference assets - pending license and size audit
+references/
+
+# Local AI agent configuration
+.agents/

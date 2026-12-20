@@ -1,0 +1,19 @@
+# VISIONTRUST Backend Feature Status Tracker
+
+**Last Updated:** 2026-12-20  
+**Scope:** Backend-first development (`backend/`). Strictly separated from existing `frontend/` until backend API integration phase.
+
+| Phase | Task | Status | Files Changed | Verification Performed | Known Issues | Next Action |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Phase 0 | Workspace, frontend contract, schema, ONNX & test fixture audit | Completed | — (read-only audit) | Inspected `frontend/src/types/*`, `frontend/src/services/api/*`, `references/*` ONNX/COCO assets, schemas & `pip list` | Global Python lacks `fastapi`, `sqlalchemy`, `alembic`, `cryptography`, `pytest` (to install in backend setup) | Complete Phase 1 docs |
+| Phase 1 | Requirements, Architecture, DB Schema, API Spec, Security, ADRs, Plan | Completed | `docs/BACKEND_REQUIREMENTS.md`, `docs/BACKEND_ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPECIFICATION.md`, `docs/SECURITY_ARCHITECTURE.md`, `docs/BACKEND_IMPLEMENTATION_PLAN.md`, `docs/BACKEND_FEATURE_STATUS.md`, `docs/TECHNICAL_DECISIONS.md` | Cross-checked against frontend types & audited branding compliance | None | Await user approval before starting Phase 2 |
+| Phase 2 | Backend foundation (FastAPI, config, DB WAL, logging, exceptions, CORS, health, canonical JSON, Ed25519 crypto, bounded executor, AccessTier) | Completed | `backend/requirements.txt`, `backend/.env.example`, `backend/.gitignore`, `backend/pytest.ini`, `backend/alembic.ini`, `backend/migrations/{env.py,script.py.mako}`, `backend/app/main.py`, `backend/app/core/{config,logging,exceptions,database,access_tier,offline}.py`, `backend/app/workers/executor.py`, `backend/app/utils/canonical.py`, `backend/app/security/crypto.py`, `backend/app/schemas/common.py`, `backend/app/api/{deps.py,v1/router.py,v1/health.py}`, `backend/tests/{conftest.py,test_health_and_app.py,test_database.py,test_canonical_and_crypto.py}`, `docs/TECHNICAL_DECISIONS.md` (ADRs 009–012) | Installed deps into `backend/.venv`; `alembic heads` + `upgrade head` exit 0; Python imports `IMPORTS_OK`; `pytest -v` 12/12 passed in `1.18s` (health/CORS/logging/env, SQLite WAL+FK+concurrent threads, canonical JSON + Ed25519 domain separation + pinning, bounded queue + startup recovery, AccessTier UNAVAILABLE, offline socket guard); `uvicorn` reached `Application startup complete` | 1 non-blocking `StarletteDeprecationWarning` (`httpx` vs `httpx2` in `TestClient`); `alembic` baseline has 0 tables pending Phase 3; live TCP socket probe to sandboxed `uvicorn` on `127.0.0.1:8019` failed/timed out in sandbox | Wait for user review before starting Phase 3 |
+| Phase 3 | SQLAlchemy 2.0 ORM models (14 tables) & Alembic initial migration | Not Started | — | Pending | None | Pending Phase 2 |
+| Phase 4 | Dataset Assurance Engine (safe ZIP, parsing, hashing, dedup, label/quality checks) | Not Started | — | Pending | None | Pending Phase 3 |
+| Phase 5 | Model Assurance Engine (ONNX checker, fingerprints, golden battery, tier gate) | Not Started | — | Pending | None | Pending Phase 3 |
+| Phase 6 | Inference Assurance (ORT CPU runner, canonical receipt, Ed25519, SQLite nonces) | Not Started | — | Pending | None | Pending Phase 5 |
+| Phase 7 | Distribution Shift Engine (brightness/blur/color, PSI, KS-BH, Wasserstein, MMD) | Not Started | — | Pending | None | Pending Phase 4 |
+| Phase 8 | Provenance & Integrity (custody hops, lineage DAG, hash ledger, Merkle checkpoints) | Not Started | — | Pending | None | Pending Phase 3 |
+| Phase 9 | Reporting Engine (signed JSON Trust Passport & pure-Python PDF export) | Not Started | — | Pending | None | Pending Phases 4–8 |
+| Phase 10 | OpenAPI verification & frontend API contract alignment check | Not Started | — | Pending | None | Pending Phase 9 |
+| Phase 11 | Full unit/integration/security/offline pytest execution & handover | Not Started | — | Pending | None | Pending Phase 10 |
