@@ -6,7 +6,7 @@ from collections.abc import Generator
 
 from fastapi import Request
 from sqlalchemy import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.workers.executor import BoundedJobExecutor
@@ -18,6 +18,10 @@ def get_app_settings(request: Request) -> Settings:
 
 def get_db_engine(request: Request) -> Engine:
     return request.app.state.db_engine
+
+
+def get_session_factory(request: Request) -> sessionmaker[Session]:
+    return request.app.state.session_factory
 
 
 def get_db(request: Request) -> Generator[Session, None, None]:

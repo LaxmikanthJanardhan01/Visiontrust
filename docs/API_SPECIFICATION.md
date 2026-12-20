@@ -11,6 +11,7 @@
 - **Authentication:** `Authorization: Bearer <token_or_api_key>`
   - Public endpoints: `GET /api/v1/health`, `POST /api/v1/auth/login`, `POST /api/v1/reports/passport/verify`
   - All other endpoints enforce strict RBAC across `admin`, `auditor`, `contributor`, `model_authority`, `verifier`.
+  - **Current Implementation Notice (Phase 4):** Authentication/RBAC middleware is **not yet enforced** on `/api/v1/datasets/*` endpoints while `/api/v1/auth/*` routes remain unimplemented; do not expose the Phase 4 backend beyond trusted local development until authentication/RBAC integration is completed.
 - **Standard Error Envelope (`4xx` / `5xx`):**
   ```json
   {
@@ -55,7 +56,9 @@
 | `GET /api/v1/datasets/{dataset_id}` | Authenticated | — | `DatasetDetailOut` (summary counts, contributor risk aggregates, latest run) |
 | `GET /api/v1/datasets/{dataset_id}/samples` | Authenticated | `?anomaly_flag=&contributor_id=&batch_id=&page=&page_size=` | `Paginated[DatasetSampleOut]` (metadata, hashes, risk score, anomaly flag) |
 | `GET /api/v1/datasets/{dataset_id}/samples/{sample_id}/image` | Authenticated | — | Raw validated image stream (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`) |
-| `POST /api/v1/datasets/{dataset_id}/audit` | `auditor`, `admin` | `{ "access_tier": 0\|1\|2, "model_id?": "...", "reference_profile_id?": "..." }` | `202 Accepted` or `200 OK` (if `sync=true`): `AuditRunOut` + `FindingOut[]` |
+| `GET /api/v1/datasets/{dataset_id}/manifest` | Authenticated | — | Deterministic canonical manifest + live post-ingestion integrity check (`modified_files`, `missing_files`, `unexpected_files`) |
+| `POST /api/v1/datasets/{dataset_id}/audit` | `auditor`, `admin` | `{ "access_tier": 0\|1\|2, "sync": true\|false }` | `202 Accepted` or `200 OK` (`sync=true`): `AuditRunDetailOut` (`status`, `findings`) |
+| `GET /api/v1/datasets/{dataset_id}/audits/{run_id}` | Authenticated | — | `AuditRunDetailOut` (job status `QUEUED \| RUNNING \| COMPLETED \| FAILED \| INTERRUPTED` + findings) |
 | `GET /api/v1/datasets/{dataset_id}/findings` | Authenticated | `?severity=&detector_id=&contributor_id=&page=&page_size=` | `Paginated[FindingOut]` |
 | `DELETE /api/v1/datasets/{dataset_id}` | `admin` | — | `200 OK` if no immutable audit run references exist; otherwise `409 DATASET_REFERENCED` |
 
