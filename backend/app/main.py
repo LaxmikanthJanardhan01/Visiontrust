@@ -13,10 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
-from app.core.database import check_database_health, create_db_engine, create_session_factory
+from app.core.database import (
+    check_database_health,
+    create_db_engine,
+    create_session_factory,
+    table_exists,
+    transaction_scope,
+)
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx
 from app.core.offline import disable_offline_strict_mode, enable_offline_strict_mode
+from app.repositories.audits import AuditRepository
 from app.workers.executor import BoundedJobExecutor
 
 
@@ -37,6 +44,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             max_queued_jobs=settings.max_queued_jobs,
         )
         recovered = executor.recover_interrupted_jobs()
+        recovered_db_runs = 0
+        if table_exists(engine, "audit_runs"):
+            with transaction_scope(session_factory) as session:
+                recovered_db_runs = AuditRepository(session).mark_stale_runs_interrupted()
         db_status = check_database_health(engine)
 
         app.state.settings = settings
@@ -53,7 +64,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                     "db_dialect": db_status.get("dialect"),
                     "journal_mode": db_status.get("journal_mode"),
                     "foreign_keys": db_status.get("foreign_keys"),
-                    "recovered_interrupted_jobs": len(recovered),
+                    "recovered_interrupted_jobs": len(recovered) + recovered_db_runs,
                 }
             },
         )

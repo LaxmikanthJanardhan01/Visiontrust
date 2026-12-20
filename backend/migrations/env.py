@@ -6,6 +6,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
+from app import models as _models  # noqa: F401  # Register all ORM models on Base.metadata
 from app.core.config import get_settings
 from app.core.database import Base, create_db_engine
 
@@ -32,14 +33,17 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     settings = get_settings()
     connectable = create_db_engine(settings)
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            render_as_batch=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
+    try:
+        with connectable.connect() as connection:
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                render_as_batch=True,
+            )
+            with context.begin_transaction():
+                context.run_migrations()
+    finally:
+        connectable.dispose()
 
 
 if context.is_offline_mode():

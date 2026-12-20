@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -86,6 +87,25 @@ def get_db_session(session_factory: sessionmaker[Session]) -> Generator[Session,
         yield session
     finally:
         session.close()
+
+
+@contextmanager
+def transaction_scope(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:
+    """Provide an atomic commit/rollback transaction boundary around SQLAlchemy writes."""
+    session = session_factory()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+def table_exists(engine: Engine, table_name: str) -> bool:
+    """Return True when the requested table exists in the configured database."""
+    return inspect(engine).has_table(table_name)
 
 
 def default_engine() -> Engine:

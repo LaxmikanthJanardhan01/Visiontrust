@@ -23,7 +23,7 @@ PRAGMA busy_timeout = 5000;
 
 ## 2. Normalized Entity-Relationship Overview
 
-14 normalized domain tables with zero duplicate entities:
+18 normalized domain tables (13 core provenance/audit tables plus companion identity, shift, and reporting tables) with zero duplicate entities:
 
 ```mermaid
 erDiagram
@@ -41,9 +41,9 @@ erDiagram
     MODELS_REGISTRY ||--o{ INFERENCE_RECEIPTS : produces
     RECEIPT_NONCES ||--|| INFERENCE_RECEIPTS : binds
     LINEAGE_NODES ||--o{ LINEAGE_EDGES : connects
-    ACTORS ||--o{ CUSTODY_EVENTS : signs
-    ACTORS ||--o{ LEDGER_ENTRIES : signs
-    MERKLE_CHECKPOINTS }o--o{ LEDGER_ENTRIES : commits_range
+    ACTORS ||--o{ CUSTODY_RECORDS : signs
+    ACTORS ||--o{ LEDGER_BLOCKS : signs
+    MERKLE_CHECKPOINTS }o--o{ LEDGER_BLOCKS : commits_range
     AUDIT_RUNS ||--o{ REPORTS : generates
 ```
 
@@ -128,8 +128,9 @@ erDiagram
 
 ### 3.6 `audit_runs` & `findings`
 - **`audit_runs`**:
-  - `run_id` (`TEXT PK`), `run_type` (`TEXT NOT NULL CHECK (run_type IN ('DATASET','MODEL','SHIFT','PROVENANCE','FULL'))`), `status` (`TEXT NOT NULL CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED'))`), `dataset_id` (`TEXT NULL REFERENCES datasets(dataset_id) ON DELETE RESTRICT`), `model_id` (`TEXT NULL REFERENCES models_registry(model_id) ON DELETE RESTRICT`), `access_tier` (`INTEGER NULL CHECK (access_tier IN (0,1,2))`), `overall_disposition` (`TEXT NOT NULL CHECK (overall_disposition IN ('ACCEPT','REVIEW','QUARANTINE','UNAVAILABLE'))`), `risk_score` (`REAL NOT NULL DEFAULT 0.0`), `confidence` (`REAL NOT NULL DEFAULT 0.0`), `initiated_by_user` (`TEXT NULL REFERENCES users(user_id) ON DELETE SET NULL`), `error_message` (`TEXT NULL`), `started_at_utc` (`TEXT NOT NULL`), `completed_at_utc` (`TEXT NULL`).
+  - `run_id` (`TEXT PK`), `run_type` (`TEXT NOT NULL CHECK (run_type IN ('DATASET','MODEL','SHIFT','PROVENANCE','FULL'))`), `status` (`TEXT NOT NULL CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED','INTERRUPTED'))`), `dataset_id` (`TEXT NULL REFERENCES datasets(dataset_id) ON DELETE RESTRICT`), `model_id` (`TEXT NULL REFERENCES models_registry(model_id) ON DELETE RESTRICT`), `access_tier` (`INTEGER NULL CHECK (access_tier IN (0,1,2))`), `overall_disposition` (`TEXT NOT NULL CHECK (overall_disposition IN ('ACCEPT','REVIEW','QUARANTINE','UNAVAILABLE'))`), `risk_score` (`REAL NOT NULL DEFAULT 0.0`), `confidence` (`REAL NOT NULL DEFAULT 0.0`), `initiated_by_user` (`TEXT NULL REFERENCES users(user_id) ON DELETE SET NULL`), `error_message` (`TEXT NULL`), `started_at_utc` (`TEXT NOT NULL`), `completed_at_utc` (`TEXT NULL`).
   - **Indexes:** `idx_runs_dataset(dataset_id)`, `idx_runs_model(model_id)`, `idx_runs_status(status)`.
+  - **Deletion Rule:** `ON DELETE RESTRICT` on `dataset_id` and `model_id` is reinforced in ORM via `passive_deletes="all"` so SQLAlchemy never nullifies FKs on audited assets.
 - **`findings`**:
   - `finding_id` (`TEXT PK`), `run_id` (`TEXT NOT NULL REFERENCES audit_runs(run_id) ON DELETE CASCADE`), `module` (`TEXT NOT NULL CHECK (module IN ('DATASET','MODEL','INFERENCE','SHIFT','PROVENANCE','GOVERNANCE'))`), `detector_id` (`TEXT NOT NULL`), `attack_class` (`TEXT NOT NULL`), `asset_type` (`TEXT NOT NULL CHECK (asset_type IN ('sample','contributor','batch','dataset','model','receipt','shift'))`), `asset_ref` (`TEXT NOT NULL`), `contributor_id` (`TEXT NULL`), `batch_id` (`TEXT NULL`), `severity` (`TEXT NOT NULL CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL'))`), `disposition` (`TEXT NOT NULL CHECK (disposition IN ('ACCEPT','REVIEW','QUARANTINE','UNAVAILABLE'))`), `raw_score` (`REAL NOT NULL CHECK (raw_score >= 0.0 AND raw_score <= 1.0)`), `confidence` (`REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0)`), `reason` (`TEXT NOT NULL`), `evidence_json` (`TEXT NOT NULL`), `limitations_json` (`TEXT NOT NULL`), `unavailable_reason` (`TEXT NULL`), `created_at_utc` (`TEXT NOT NULL`).
   - **Indexes:** `idx_findings_run(run_id)`, `idx_findings_severity(severity)`, `idx_findings_contrib(contributor_id)`.
@@ -150,36 +151,36 @@ erDiagram
   - `receipt_id` (`TEXT PK`), `stream_id` (`TEXT NOT NULL`), `seq` (`INTEGER NOT NULL`), `model_id` (`TEXT NOT NULL REFERENCES models_registry(model_id) ON DELETE RESTRICT`), `input_sha256` (`TEXT NOT NULL`), `input_phash` (`TEXT NULL`), `model_digest_sha256` (`TEXT NOT NULL`), `preproc_config_json` (`TEXT NOT NULL`), `preproc_config_hash` (`TEXT NOT NULL`), `inference_config_json` (`TEXT NOT NULL`), `inference_config_hash` (`TEXT NOT NULL`), `output_json` (`TEXT NOT NULL`), `output_sha256` (`TEXT NOT NULL`), `nonce` (`TEXT NOT NULL UNIQUE REFERENCES receipt_nonces(nonce) ON DELETE RESTRICT`), `prev_receipt_hash` (`TEXT NOT NULL`), `receipt_hash` (`TEXT NOT NULL UNIQUE`), `signer_actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `signature_hex` (`TEXT NOT NULL`), `timestamp_utc` (`TEXT NOT NULL`).
   - **Unique / Indexes:** `UNIQUE(stream_id, seq)`, `idx_receipts_model(model_id)`, `idx_receipts_ts(timestamp_utc)`.
 
-### 3.9 `lineage_nodes`, `lineage_edges` & `custody_events`
+### 3.9 `lineage_nodes`, `lineage_edges` & `custody_records`
 - **`lineage_nodes`**:
-  - `node_id` (`TEXT PK`), `node_type` (`TEXT NOT NULL CHECK (node_type IN ('contributor','batch','dataset','model','inference','output'))`), `ref_id` (`TEXT NOT NULL`), `label` (`TEXT NOT NULL`), `disposition` (`TEXT NOT NULL`), `metadata_json` (`TEXT NOT NULL DEFAULT '{}'`), `created_at_utc` (`TEXT NOT NULL`).
+  - `node_id` (`TEXT PK`), `node_type` (`TEXT NOT NULL CHECK (node_type IN ('contributor','batch','dataset','model','inference','output'))`), `ref_id` (`TEXT NOT NULL`), `label` (`TEXT NOT NULL`), `disposition` (`TEXT NOT NULL CHECK (disposition IN ('ACCEPT','REVIEW','QUARANTINE','UNAVAILABLE'))`), `metadata_json` (`TEXT NOT NULL DEFAULT '{}'`), `created_at_utc` (`TEXT NOT NULL`).
   - **Unique:** `UNIQUE(node_type, ref_id)`.
 - **`lineage_edges`**:
   - `edge_id` (`INTEGER PK AUTOINCREMENT`), `source_node_id` (`TEXT NOT NULL REFERENCES lineage_nodes(node_id) ON DELETE CASCADE`), `target_node_id` (`TEXT NOT NULL REFERENCES lineage_nodes(node_id) ON DELETE CASCADE`), `relation` (`TEXT NOT NULL CHECK (relation IN ('CONTAINS_BATCH','SUBMITTED_TO','TRAINED_ON','EVALUATED_WITH','PRODUCED_INFERENCE','DERIVED_FROM'))`), `created_at_utc` (`TEXT NOT NULL`).
   - **Unique / Indexes:** `UNIQUE(source_node_id, target_node_id, relation)`, `idx_edges_target(target_node_id)`.
-- **`custody_events`**:
-  - `event_id` (`TEXT PK`), `chain_id` (`TEXT NOT NULL`), `hop_index` (`INTEGER NOT NULL`), `asset_type` (`TEXT NOT NULL CHECK (asset_type IN ('dataset','model'))`), `asset_id` (`TEXT NOT NULL`), `stage` (`TEXT NOT NULL CHECK (stage IN ('data_collection','labelling','curation','training','deployment'))`), `actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `input_digest` (`TEXT NOT NULL`), `output_digest` (`TEXT NOT NULL`), `description` (`TEXT NOT NULL`), `nonce` (`TEXT NOT NULL`), `prev_hash` (`TEXT NOT NULL`), `record_hash` (`TEXT NOT NULL`), `signature_hex` (`TEXT NOT NULL`), `timestamp_utc` (`TEXT NOT NULL`).
+- **`custody_records`**:
+  - `record_id` (`TEXT PK`), `chain_id` (`TEXT NOT NULL`), `hop_index` (`INTEGER NOT NULL CHECK (hop_index >= 0)`), `asset_type` (`TEXT NOT NULL CHECK (asset_type IN ('dataset','model'))`), `asset_id` (`TEXT NOT NULL`), `stage` (`TEXT NOT NULL CHECK (stage IN ('data_collection','labelling','curation','training','deployment'))`), `actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `input_digest` (`TEXT NOT NULL`), `output_digest` (`TEXT NOT NULL`), `description` (`TEXT NOT NULL`), `nonce` (`TEXT NOT NULL`), `prev_hash` (`TEXT NOT NULL`), `record_hash` (`TEXT NOT NULL UNIQUE`), `signature_hex` (`TEXT NOT NULL`), `timestamp_utc` (`TEXT NOT NULL`).
   - **Unique / Indexes:** `UNIQUE(chain_id, hop_index)`, `idx_custody_asset(asset_type, asset_id)`.
 
-### 3.10 `ledger_entries` & `merkle_checkpoints` (Append-Only Audit Log)
-- **`ledger_entries`**:
+### 3.10 `ledger_blocks` & `merkle_checkpoints` (Append-Only Audit Log)
+- **`ledger_blocks`**:
   - `block_index` (`INTEGER PK`), `timestamp_utc` (`TEXT NOT NULL`), `event_type` (`TEXT NOT NULL`), `asset_ref` (`TEXT NOT NULL`), `prev_hash` (`TEXT NOT NULL`), `payload_hash` (`TEXT NOT NULL`), `payload_json` (`TEXT NOT NULL`), `signer_actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `signature_hex` (`TEXT NOT NULL`), `block_hash` (`TEXT NOT NULL UNIQUE`).
 - **Immutability Triggers:**
   ```sql
-  CREATE TRIGGER IF NOT EXISTS prevent_ledger_update
-  BEFORE UPDATE ON ledger_entries
+  CREATE TRIGGER IF NOT EXISTS prevent_ledger_blocks_update
+  BEFORE UPDATE ON ledger_blocks
   BEGIN
-      SELECT RAISE(ABORT, 'ledger_entries is append-only; UPDATE prohibited');
+      SELECT RAISE(ABORT, 'ledger_blocks is append-only; UPDATE prohibited');
   END;
 
-  CREATE TRIGGER IF NOT EXISTS prevent_ledger_delete
-  BEFORE DELETE ON ledger_entries
+  CREATE TRIGGER IF NOT EXISTS prevent_ledger_blocks_delete
+  BEFORE DELETE ON ledger_blocks
   BEGIN
-      SELECT RAISE(ABORT, 'ledger_entries is append-only; DELETE prohibited');
+      SELECT RAISE(ABORT, 'ledger_blocks is append-only; DELETE prohibited');
   END;
   ```
 - **`merkle_checkpoints`**:
-  - `checkpoint_id` (`TEXT PK`), `first_block_index` (`INTEGER NOT NULL REFERENCES ledger_entries(block_index) ON DELETE RESTRICT`), `last_block_index` (`INTEGER NOT NULL REFERENCES ledger_entries(block_index) ON DELETE RESTRICT`), `leaf_count` (`INTEGER NOT NULL CHECK (leaf_count >= 1)`), `merkle_root` (`TEXT NOT NULL`), `signed_by_actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `signature_hex` (`TEXT NOT NULL`), `exported_at_utc` (`TEXT NOT NULL`), `CHECK (last_block_index >= first_block_index)`.
+  - `checkpoint_id` (`TEXT PK`), `first_block_index` (`INTEGER NOT NULL REFERENCES ledger_blocks(block_index) ON DELETE RESTRICT`), `last_block_index` (`INTEGER NOT NULL REFERENCES ledger_blocks(block_index) ON DELETE RESTRICT`), `leaf_count` (`INTEGER NOT NULL CHECK (leaf_count >= 1)`), `merkle_root` (`TEXT NOT NULL`), `signed_by_actor_id` (`TEXT NOT NULL REFERENCES actors(actor_id) ON DELETE RESTRICT`), `signature_hex` (`TEXT NOT NULL`), `exported_at_utc` (`TEXT NOT NULL`), `CHECK (last_block_index >= first_block_index)`.
 
 ### 3.11 `reports` (Generated JSON / PDF Reports & Signed Trust Passports)
 | Column | Type | Constraints | Notes |
